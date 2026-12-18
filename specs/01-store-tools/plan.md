@@ -5,18 +5,18 @@
 > A plan says HOW. Do not add new rules here. If a rule is missing, add it to the spec first.
 
 ## 1. Approach
-Write every acceptance test first in `tests/test_store.py` using pytest and supplied fictional data. Then implement `copilot/safety.py` for R5 masking and `copilot/store.py` for all order, product, refund and ticket rules in plain Python. Keep all state inside each `Store(data_dir="data", today=None)` instance; use no global mutable data. Date checks use `store_today()` only when `today=None`, and all money calculations stay in Python. Run the focused tests after each small implementation group, then run the full suite before marking the spec Done.
+Write every acceptance test first in `tests/test_store.py` using pytest and supplied fictional data; no application implementation starts until all R1-a to R18-b tests exist. Then implement `copilot/safety.py` and `copilot/store.py` in plain Python. Use `mask_pii(text)` only for PII labels inside customer delivery notes (R4, R5); use R3 customer phone display masking in `store.get_order(order_id)` so `phone` is shown as `0300-*****67`, not `[PHONE]`. Keep all state inside each `Store(data_dir="data", today=None)` instance; use no global mutable data. Date checks use `store_today()` only when `today=None`, and all money calculations stay in Python. Run the focused tests after each small implementation group, then run the full suite before marking the spec Done.
 
 ## 2. Files
 | File | New or changed | What it does |
 |---|---|---|
 | `tests/test_store.py` | New | One pytest test for every criterion in R1-a to R18-b; no model or network calls. |
-| `copilot/safety.py` | New | Provides `mask_pii(text)` and `check_input(text)`; Feature 1 uses only `mask_pii(text)` for R5 labels. |
-| `copilot/store.py` | New | Provides `normalize_order_id(text)`, `Store(data_dir="data", today=None)`, and all store methods from the section 4 contract. |
+| `copilot/safety.py` | New | Provides `mask_pii(text)` and `check_input(text)`; Feature 1 uses `mask_pii(text)` only for R4/R5 note PII labels, not for the customer phone display field. `check_input(text)` behavior belongs to Feature 3. |
+| `copilot/store.py` | New | Provides `normalize_order_id(text)`, `Store(data_dir="data", today=None)`, and all store methods from the section 4 contract, including R3 customer phone display masking in `store.get_order(order_id)`. |
 | `specs/01-store-tools/spec.md` | Changed at the end | Status changes from Draft to Done only after all tests pass. |
 
 ## 3. Data
-Read `data/orders.json` and `data/products.json` when a `Store` is created; do not modify supplied data. Each loaded order is mapped to the section 4 output shape with masked phone and masked note. Each loaded product is mapped to `sku`, `name`, `category`, `price`, `in_stock`. Kept in-memory per store: refund records `refund_id`, `order_id`, `sku`, `reason`, `amount`; ticket records `ticket_id`, `summary`, `category`, `priority`, `order_id`; refunded item-line keys; counters for `RF-0001...` and `T-0001...`.
+Read `data/orders.json` and `data/products.json` when a `Store` is created; do not modify supplied data. Each loaded order is mapped to the section 4 output shape with the customer phone shown in R3 display form (`0300-*****67`) and the delivery note passed through `mask_pii(text)` for R4/R5 PII labels. Each loaded product is mapped to `sku`, `name`, `category`, `price`, `in_stock`. Kept in-memory per store: refund records `refund_id`, `order_id`, `sku`, `reason`, `amount`; ticket records `ticket_id`, `summary`, `category`, `priority`, `order_id`; refunded item-line keys; counters for `RF-0001...` and `T-0001...`.
 
 Example order output shape:
 ```json
@@ -44,14 +44,16 @@ Example order output shape:
 }
 ```
 
+The `phone` field uses R3 display masking only. The `note` field uses R4/R5 labels such as `[PHONE]`, `[CNIC]`, `[EMAIL]` and `[CARD]`; these are separate masking forms.
+
 ## 4. Functions
 | Function | Input | Output | Rules |
 |---|---|---|---|
-| `mask_pii(text)` | text | Same text with `[PHONE]`, `[CNIC]`, `[EMAIL]`, `[CARD]` labels | R3, R4, R5 |
+| `mask_pii(text)` | text | Same text with `[PHONE]`, `[CNIC]`, `[EMAIL]`, `[CARD]` labels inside note text | R4, R5 |
 | `check_input(text)` | a customer message | `"empty"`, `"too_long"`, `"jailbreak"`, or `None` | G1, G2; defined in the contract, implemented and tested in Feature 3 |
 | `normalize_order_id(text)` | text | `"QB-1001"` or `None` | R1 |
 | `Store(data_dir="data", today=None)` | data folder and optional date text | New store with its own empty tickets, refunds and counters | R18 |
-| `store.get_order(order_id)` | order ID in any form | Section 4 order dict or `None` | R1-R5 |
+| `store.get_order(order_id)` | order ID in any form | Section 4 order dict with R3 phone display masking and R4/R5 note labels, or `None` | R1-R5 |
 | `store.find_products(query)` | text | Up to 5 product dicts with `sku`, `name`, `category`, `price`, `in_stock` | R6 |
 | `store.check_refund(order_id, sku, reason)` | order ID, SKU, reason | `{"eligible": bool, "amount": int, "message": str}`; amount 0 when not eligible | R7-R13 |
 | `store.issue_refund(order_id, sku, reason)` | order ID, SKU, reason | `{"ok": True, "refund_id": "RF-0001", "amount": int}` or `{"ok": False, "error": str}` | R7-R14 |
@@ -115,9 +117,9 @@ No terminal screen or chat output in Feature 1. Results are returned to callers 
 | `test_R18b_each_store_numbers_its_own_records` | R18-b | `tests/test_store.py` |
 
 ## 7. Risks
+- R3 customer phone display masking must stay in the `phone` field as `0300-*****67`; R4/R5 PII labels belong only in note text; check R2-a, R3-a and R5-a.
 - Regex masking may over-mask order IDs, dates or prices; check R5-c and R2-b with unchanged non-PII text.
 - Refund rules may pass when checked but fail when issued; `store.issue_refund` must call the same full validation path as `store.check_refund`.
 - Day arithmetic may be off by one; test day 0 concept through day 1, day 2, day 7 and day 8.
 - Refused attempts may consume RF numbers or mark item lines as refunded; test R14-b and R14-c explicitly.
 - Shared mutable state may leak between stores; test R18-a and R18-b with two `Store` instances.
-- Malformed data, missing keys or invalid types may crash calls; catch expected errors and return the section 4 error shape.
