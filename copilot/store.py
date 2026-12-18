@@ -9,6 +9,35 @@ from pathlib import Path
 from copilot.config import store_today
 from copilot.safety import mask_pii
 
+VALID_REFUND_REASONS = frozenset(
+    {"damaged", "wrong_item", "missing", "expired", "not_working", "changed_mind"}
+)
+GENERAL_REFUND_REASONS = frozenset({"damaged", "wrong_item", "missing"})
+
+
+def _normalize_sku(sku: object) -> str:
+    """Return the case-insensitive lookup form of a SKU."""
+    return sku.strip().upper() if isinstance(sku, str) else ""
+
+
+def _normalize_reason(reason: object) -> str:
+    """Return the canonical form of a customer-written refund reason."""
+    if not isinstance(reason, str):
+        return ""
+    return re.sub(r"[\s\-]+", "_", reason.strip().lower())
+
+
+def _integer_value(value: object) -> int:
+    """Return an integer from store data, or zero for an invalid value."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        return 0
+    return value
+
+
+def _refused_refund(message: str) -> dict[str, object]:
+    """Return the contract result for a refused refund check."""
+    return {"eligible": False, "amount": 0, "message": message}
+
 
 class Store:
     """An in-memory QuickBasket store with state owned by the instance."""
@@ -122,6 +151,74 @@ class Store:
                 if len(matches) == 5:
                     break
         return matches
+
+    def _catalog_product(self, sku: str) -> dict[str, object] | None:
+        """Return the catalogue product for a SKU, ignoring letter case."""
+        wanted = sku.strip().upper()
+        for product in self._products:
+            if str(product.get("sku", "")).upper() == wanted:
+                return product
+        return None
+
+    def _validate_refund(
+        self, order_id: object, sku: object, reason: object
+    ) -> tuple[dict[str, object], tuple[str, str, str, int] | None]:
+        """Run the shared refund rules and return the result with issue context."""
+        normalized_order_id = normalize_order_id(order_id)
+        order = self._orders.get(normalized_order_id) if normalized_order_id else None
+        if order is None:
+            return _refused_refund("order not found"), None
+
+        status = str(order.get("status", "")).lower()
+        if status != "delivered":
+            return _refused_refund("order was not delivered"), None
+
+        normalized_sku = _normalize_sku(sku)
+        if not normalized_sku:
+            return _refused_refund("sku is not on this order"), None
+
+        line: dict[str, object] | None = None
+        raw_items = order.get("items", [])
+        if isinstance(raw_items, list):
+            for item in raw_items:
+                if isinstance(item, dict) and _normalize_sku(item.get("sku")) == normalized_sku:
+                    line = item
+                    break
+        if line is None:
+            return _refused_refund("sku is not on this order"), None
+
+        product = self._catalog_product(normalized_sku)
+        category = str(product.get("category", "")).lower() if product is not None else ""
+        if not category:
+            return _refused_refund("sku is not in the catalogue"), None
+
+        normalized_reason = _normalize_reason(reason)
+        if normalized_reason not in VALID_REFUND_REASONS:
+            return _refused_refund("unknown refund reason"), None
+        if normalized_reason in GENERAL_REFUND_REASONS:
+            pass
+        elif normalized_reason == "expired" and category not in {"fresh", "grocery"}:
+            return _refused_refund("reason does not match item category"), None
+        elif normalized_reason == "not_working" and category != "electronics":
+            return _refused_refund("reason does not match item category"), None
+        elif normalized_reason == "changed_mind" and category not in {"grocery", "household"}:
+            return _refused_refund("reason does not match item category"), None
+
+        qty = _integer_value(line.get("qty"))
+        price = _integer_value(line.get("price"))
+        amount = qty * price
+        canonical_sku = line.get("sku")
+        if not isinstance(canonical_sku, str):
+            canonical_sku = normalized_sku
+        return (
+            {"eligible": True, "amount": amount, "message": "refund is available"},
+            (normalized_order_id, canonical_sku, normalized_reason, amount),
+        )
+
+    def check_refund(self, order_id: object, sku: object, reason: object) -> dict[str, object]:
+        """Return whether the refund rules allow this order line and its amount."""
+        result, _ = self._validate_refund(order_id, sku, reason)
+        return result
 
 
 def normalize_order_id(text: object) -> str | None:
