@@ -18,6 +18,7 @@ class Store:
         self.today: str = store_today() if today is None else today
         self._orders: dict[str, dict[str, object]] = {}
         self._products_by_sku: dict[str, dict[str, object]] = {}
+        self._products: list[dict[str, object]] = []
 
         orders_data = json.loads((root / "orders.json").read_text(encoding="utf-8"))
         products_data = json.loads((root / "products.json").read_text(encoding="utf-8"))
@@ -30,6 +31,15 @@ class Store:
             sku = product.get("sku")
             if isinstance(sku, str):
                 self._products_by_sku[sku] = product
+                self._products.append(
+                    {
+                        "sku": sku,
+                        "name": product.get("name", ""),
+                        "category": product.get("category", ""),
+                        "price": product.get("price", 0),
+                        "in_stock": bool(product.get("in_stock", False)),
+                    }
+                )
 
         for order in orders_data:
             if not isinstance(order, dict):
@@ -94,6 +104,24 @@ class Store:
             "delivery_fee": order.get("delivery_fee", 0),
             "total": order.get("total", 0),
         }
+
+    def find_products(self, query: object) -> list[dict[str, object]]:
+        """Return up to five products whose name or SKU contains the query."""
+        if not isinstance(query, str):
+            return []
+        needle = query.strip().lower()
+        if not needle:
+            return []
+
+        matches: list[dict[str, object]] = []
+        for product in self._products:
+            name = str(product.get("name", ""))
+            sku = str(product.get("sku", ""))
+            if needle in name.lower() or needle in sku.lower():
+                matches.append(dict(product))
+                if len(matches) == 5:
+                    break
+        return matches
 
 
 def normalize_order_id(text: object) -> str | None:
