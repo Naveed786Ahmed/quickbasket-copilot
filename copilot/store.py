@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+from datetime import date
 from pathlib import Path
 
 from copilot.config import store_today
@@ -32,6 +33,16 @@ def _integer_value(value: object) -> int:
     if isinstance(value, bool) or not isinstance(value, int):
         return 0
     return value
+
+
+def _parse_iso_date(value: object) -> date | None:
+    """Return an ISO date value, or None when it cannot be parsed."""
+    if not isinstance(value, str):
+        return None
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        return None
 
 
 def _refused_refund(message: str) -> dict[str, object]:
@@ -203,6 +214,17 @@ class Store:
             return _refused_refund("reason does not match item category"), None
         elif normalized_reason == "changed_mind" and category not in {"grocery", "household"}:
             return _refused_refund("reason does not match item category"), None
+
+        today = _parse_iso_date(self.today)
+        delivered_on = _parse_iso_date(order.get("delivered_on"))
+        if today is None or delivered_on is None:
+            return _refused_refund("delivery date is not available"), None
+        days_since_delivery = (today - delivered_on).days
+        limit_days = 1 if category == "fresh" else 7
+        if days_since_delivery < 0:
+            return _refused_refund("refund window has not started"), None
+        if days_since_delivery > limit_days:
+            return _refused_refund("refund window has passed"), None
 
         qty = _integer_value(line.get("qty"))
         price = _integer_value(line.get("price"))
