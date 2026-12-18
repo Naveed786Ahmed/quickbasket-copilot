@@ -59,6 +59,9 @@ class Store:
         self._orders: dict[str, dict[str, object]] = {}
         self._products_by_sku: dict[str, dict[str, object]] = {}
         self._products: list[dict[str, object]] = []
+        self._refunds: list[dict[str, object]] = []
+        self._refunded_lines: set[tuple[str, str]] = set()
+        self._refund_count = 0
 
         orders_data = json.loads((root / "orders.json").read_text(encoding="utf-8"))
         products_data = json.loads((root / "products.json").read_text(encoding="utf-8"))
@@ -197,6 +200,8 @@ class Store:
                     break
         if line is None:
             return _refused_refund("sku is not on this order"), None
+        if (normalized_order_id, normalized_sku) in self._refunded_lines:
+            return _refused_refund("this item line was already refunded"), None
 
         product = self._catalog_product(normalized_sku)
         category = str(product.get("category", "")).lower() if product is not None else ""
@@ -241,6 +246,31 @@ class Store:
         """Return whether the refund rules allow this order line and its amount."""
         result, _ = self._validate_refund(order_id, sku, reason)
         return result
+
+    def issue_refund(self, order_id: object, sku: object, reason: object) -> dict[str, object]:
+        """Issue a refund after re-running every rule, or explain why it is refused."""
+        result, context = self._validate_refund(order_id, sku, reason)
+        if result["eligible"] is not True or context is None:
+            return {"ok": False, "error": str(result["message"])}
+
+        normalized_order_id, canonical_sku, normalized_reason, amount = context
+        self._refund_count += 1
+        refund_id = f"RF-{self._refund_count:04d}"
+        self._refunds.append(
+            {
+                "refund_id": refund_id,
+                "order_id": normalized_order_id,
+                "sku": canonical_sku,
+                "reason": normalized_reason,
+                "amount": amount,
+            }
+        )
+        self._refunded_lines.add((normalized_order_id, _normalize_sku(canonical_sku)))
+        return {"ok": True, "refund_id": refund_id, "amount": amount}
+
+    def list_refunds(self) -> list[dict[str, object]]:
+        """Return copies of the refunds recorded by this store."""
+        return [dict(refund) for refund in self._refunds]
 
 
 def normalize_order_id(text: object) -> str | None:
