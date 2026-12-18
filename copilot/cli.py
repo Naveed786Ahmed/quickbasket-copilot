@@ -8,6 +8,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from langgraph.types import Command
+
 from copilot.agent import build_agent
 from copilot.config import get_model
 from copilot.logs import log_event, summarize_logs
@@ -69,32 +71,102 @@ def _message_text(content: object) -> str:
     return str(content) if content is not None else ""
 
 
-def _run_agent_turn(agent: Any, thread_id: str, user_text: str) -> str:
-    """Stream one chat turn, show tool steps and return the final reply."""
+def _extract_interrupt(chunk: Any) -> Any | None:
+    """Return the first interrupt object from a stream chunk/result, if present."""
+    if isinstance(chunk, dict):
+        interrupts = chunk.get("__interrupt__")
+        if isinstance(interrupts, (list, tuple)) and interrupts:
+            return interrupts[0]
+    return None
+
+
+def _interrupt_details(interrupt_obj: Any) -> tuple[str, dict[str, Any]]:
+    """Return (interrupt_id, payload) from a LangGraph interrupt object."""
+    interrupt_id = getattr(interrupt_obj, "id", None)
+    value = getattr(interrupt_obj, "value", None)
+    if not isinstance(interrupt_id, str) or not interrupt_id:
+        raise ValueError("Missing interrupt id")
+    if not isinstance(value, dict):
+        raise ValueError("Missing interrupt payload")
+    return interrupt_id, value
+
+
+def _prompt_refund_approval(payload: dict[str, Any]) -> tuple[str, str]:
+    """Show refund details to staff and return (decision, reason)."""
+    print("[approval required]")
+    print(f"tool: {payload.get('name', 'issue_refund')}")
+    args = payload.get("args", {})
+    if isinstance(args, dict):
+        for key in ("order_id", "sku", "reason"):
+            if key in args:
+                print(f"{key}: {args[key]}")
+    while True:
+        try:
+            decision_raw = input("Approve refund? (approve/reject): ")
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return "reject", "staff rejected"
+        decision = decision_raw.strip().lower()
+        if decision in {"approve", "reject"}:
+            break
+        print("Please type 'approve' or 'reject'.")
+    try:
+        reason = input("Reason: ").strip()
+    except (EOFError, KeyboardInterrupt):
+        print()
+        reason = ""
+    if not reason:
+        reason = "staff approved" if decision == "approve" else "staff rejected"
+    return decision, reason
+
+
+def _run_agent_turn(agent: Any, thread_id: str, user_text: str, log_path: Path) -> str:
+    """Run one chat turn, handling HITL interrupts and showing tool steps."""
     config = {"configurable": {"thread_id": thread_id}}
     final_reply = ""
-    stream = agent.stream(
-        {"messages": [{"role": "user", "content": user_text}]},
-        config=config,
-        stream_mode="updates",
-    )
-    for chunk in stream:
-        if not isinstance(chunk, dict):
-            continue
-        for update in chunk.values():
-            if not isinstance(update, dict):
+    pending_input: Any = {"messages": [{"role": "user", "content": user_text}]}
+
+    while True:
+        interrupt_obj: Any | None = None
+        stream = agent.stream(pending_input, config=config, stream_mode="updates")
+        for chunk in stream:
+            found = _extract_interrupt(chunk)
+            if found is not None:
+                interrupt_obj = found
                 continue
-            messages = update.get("messages", [])
-            if not isinstance(messages, list):
+            if not isinstance(chunk, dict):
                 continue
-            for message in messages:
-                message_type = getattr(message, "type", None)
-                if message_type == "tool":
-                    print(f"[tool] {getattr(message, 'name', 'tool')}")
-                elif message_type == "ai":
-                    text = _message_text(getattr(message, "content", ""))
-                    if text:
-                        final_reply = text
+            for update in chunk.values():
+                if not isinstance(update, dict):
+                    continue
+                messages = update.get("messages", [])
+                if not isinstance(messages, list):
+                    continue
+                for message in messages:
+                    message_type = getattr(message, "type", None)
+                    if message_type == "tool":
+                        print(f"[tool] {getattr(message, 'name', 'tool')}")
+                    elif message_type == "ai":
+                        text = _message_text(getattr(message, "content", ""))
+                        if text:
+                            final_reply = text
+        if interrupt_obj is None:
+            try:
+                state = agent.get_state(config)
+                interrupts = getattr(state, "interrupts", None)
+                if interrupts:
+                    interrupt_obj = interrupts[0]
+            except Exception:
+                interrupt_obj = None
+        if interrupt_obj is None:
+            break
+        interrupt_id, payload = _interrupt_details(interrupt_obj)
+        decision, reason = _prompt_refund_approval(payload)
+        log_event(log_path, "approval", thread_id=thread_id, tool=str(payload.get("name", "issue_refund")), decision=decision, reason=reason)
+        if decision == "approve":
+            pending_input = Command(resume={interrupt_id: {"type": "approve"}})
+        else:
+            pending_input = Command(resume={interrupt_id: {"type": "reject", "message": reason}})
     return final_reply or "I could not complete that request."
 
 
@@ -124,14 +196,12 @@ def _chat() -> int:
             print("Started a new chat.")
             continue
 
-        log_event(
-            DEFAULT_LOG_PATH,
-            "message_in",
-            thread_id=thread_id,
-            text=user_text,
-            chars=len(user_text),
-        )
-        reply = _run_agent_turn(agent, thread_id, user_text)
+        log_event(DEFAULT_LOG_PATH, "message_in", thread_id=thread_id, text=user_text, chars=len(user_text))
+        try:
+            reply = _run_agent_turn(agent, thread_id, user_text, DEFAULT_LOG_PATH)
+        except Exception as exc:
+            log_event(DEFAULT_LOG_PATH, "error", level="ERROR", thread_id=thread_id, where="cli:chat_turn", error=exc.__class__.__name__)
+            reply = "Sorry, something went wrong. I can help with your QuickBasket orders, products, delivery and refunds."
         log_event(DEFAULT_LOG_PATH, "message_out", thread_id=thread_id, text=reply)
         print(f"Copilot: {reply}")
 
