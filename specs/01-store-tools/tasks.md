@@ -1,9 +1,27 @@
-# Tasks: (feature name)
+# Tasks: Store tools and privacy
 
-- Plan: specs/(folder)/plan.md
+- Plan: specs/01-store-tools/plan.md
 
 > Each task takes 30 minutes or less. Write tests before code. Tick [x] only when the check passes.
 
-- [ ] 1 (R_): ... | Files: ... | Done when: ...
-- [ ] 2 (R_): ... | Files: ... | Done when: ...
-- [ ] Last: run `uv run pytest`, set the spec status to Done | Done when: all tests are green
+- [ ] 1 (R1-a, R1-b, R1-c): Add `test_R1a_accepts_qb1001_and_finds_order`, `test_R1b_accepts_spaces_and_hash_prefix`, and `test_R1c_rejects_non_numeric_order_id` to `tests/test_store.py`. | Files: `tests/test_store.py` | Done when: `uv run pytest tests/test_store.py -k R1` fails only because `normalize_order_id` is not implemented.
+- [ ] 2 (R1-a, R1-b, R1-c): Implement `normalize_order_id(text)` in `copilot/store.py` to accept loose QB-1001 forms and reject all others. | Files: `copilot/store.py` | Done when: all three R1 tests pass and no unrelated test fails.
+- [ ] 3 (R2-a, R2-b, R2-c, R2-d): Add the four order lookup tests from the test plan to `tests/test_store.py`. | Files: `tests/test_store.py` | Done when: these tests fail only because the store loading and `store.get_order(order_id)` are not implemented.
+- [ ] 4 (R3-a, R4-a, R4-b, R5-a, R5-b, R5-c, R5-d): Add the phone masking and note masking tests from the test plan to `tests/test_store.py`. | Files: `tests/test_store.py` | Done when: these tests fail only because `mask_pii(text)` is not implemented or not used in order results.
+- [ ] 5 (R3-a, R4-a, R4-b, R5-a, R5-b, R5-c, R5-d): Implement `mask_pii(text)` in `copilot/safety.py` with the exact R5 labels, masking phone, CNIC, email and card values while leaving other text unchanged. | Files: `copilot/safety.py` | Done when: all R3, R4 and R5 tests pass.
+- [ ] 6 (R2-a, R2-b, R2-c, R2-d): Implement `Store(data_dir="data", today=None)` loading and `store.get_order(order_id)` with the exact section 4 output shape, including item names/categories/line totals, masked phone and masked note, or `None` for unknown orders. | Files: `copilot/store.py` | Done when: all R2 tests pass and the R3-R5 tests still pass.
+- [ ] 7 (R6-a, R6-b, R6-c, R6-d): Add the four product search tests from the test plan to `tests/test_store.py`. | Files: `tests/test_store.py` | Done when: they fail only because `store.find_products(query)` is not implemented.
+- [ ] 8 (R6-a, R6-b, R6-c, R6-d): Implement `store.find_products(query)` for case-insensitive name/SKU substring search, empty-query handling and a five-result cap. | Files: `copilot/store.py` | Done when: all four R6 tests pass.
+- [ ] 9 (R7-a, R7-b, R8-a, R8-b): Add the delivered-status and item-SKU tests from the test plan to `tests/test_store.py`. | Files: `tests/test_store.py` | Done when: these tests fail only because `store.check_refund(order_id, sku, reason)` is not implemented.
+- [ ] 10 (R9-a, R9-b, R9-c, R10-a, R10-b, R10-c, R10-d): Add the reason normalization and reason-category tests from the test plan to `tests/test_store.py`. | Files: `tests/test_store.py` | Done when: these tests fail only because reason handling in `store.check_refund(order_id, sku, reason)` is not implemented.
+- [ ] 11 (R7-a, R7-b, R8-a, R8-b, R9-a, R9-b, R9-c, R10-a, R10-b, R10-c, R10-d): Implement a shared refund validation path used by `store.check_refund(order_id, sku, reason)` for delivered status, SKU membership, reason normalization and reason-category rules. | Files: `copilot/store.py` | Done when: all R7-R10 tests pass.
+- [ ] 12 (R11-a, R11-b, R11-c, R11-d, R12-a, R12-b): Add the day-limit and amount tests from the test plan to `tests/test_store.py`, using `Store(..., today="2026-12-21")`. | Files: `tests/test_store.py` | Done when: these tests fail only because day and amount checks are incomplete.
+- [ ] 13 (R11-a, R11-b, R11-c, R11-d, R12-a, R12-b): Add date and amount checks to the shared refund validation path with delivery day as day 0, fresh limit 1, other-category limit 7, and amount equal to line quantity × price only. | Files: `copilot/store.py` | Done when: all R11 and R12 tests pass, including day 2 and day 8 refusals.
+- [ ] 14 (R13-a, R14-a, R14-b, R14-c): Add duplicate-line, refund-number and recheck tests from the test plan to `tests/test_store.py`. | Files: `tests/test_store.py` | Done when: these tests fail only because `store.issue_refund` is not implemented yet.
+- [ ] 15 (R13-a, R14-a, R14-b, R14-c): Implement `store.issue_refund(order_id, sku, reason)` to re-run full validation, refuse duplicate lines, increment `RF-0001...` only on success, record refunds for `store.list_refunds()`, and return the exact section 4 result shape. | Files: `copilot/store.py` | Done when: all R13 and R14 tests pass.
+- [ ] 16 (R15-a, R15-b, R15-c, R15-d): Add the ticket summary, optional order ID and validation tests from the test plan to `tests/test_store.py`. | Files: `tests/test_store.py` | Done when: these tests fail only because ticket creation is not implemented.
+- [ ] 17 (R16-a, R16-b, R17-a): Add the category, priority and ticket-number tests from the test plan to `tests/test_store.py`. | Files: `tests/test_store.py` | Done when: these tests fail only because ticket validation or numbering is not implemented.
+- [ ] 18 (R15-a, R15-b, R15-c, R15-d, R16-a, R16-b, R17-a): Implement `store.create_ticket(summary, category, priority, order_id=None)` and `store.list_tickets()` with 1-200 character summaries, allowed categories/priorities, existing optional order IDs, and `T-0001...` numbers only on success. | Files: `copilot/store.py` | Done when: all R15-R17 tests pass.
+- [ ] 19 (R18-a, R18-b): Add the two store-isolation tests from the test plan to `tests/test_store.py`. | Files: `tests/test_store.py` | Done when: both tests fail only if tickets, refunds, refunded lines or counters are shared between stores.
+- [ ] 20 (R18-a, R18-b): Verify each `Store` instance owns its tickets, refunds, refunded lines and counters; adjust `copilot/store.py` only if the isolation tests expose shared state. | Files: `copilot/store.py` | Done when: R18-a and R18-b pass with two separate stores.
+- [ ] Last: run `uv run pytest`, set the spec status to Done | Files: `specs/01-store-tools/spec.md` | Done when: every test is green, all R1-a to R18-b criteria have a passing named test, and no unrelated files changed.
