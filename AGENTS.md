@@ -81,6 +81,8 @@ It helps customers with orders, products, delivery and refunds while protecting 
 - Do not overwrite or discard existing user changes.
 - Do not force-push or rewrite shared Git history.
 - Keep the main branch stable.
+- Never commit directly to main.
+- Commit after every completed task.
 
 ## 11. Safety and data
 - Use fictional QuickBasket data only.
@@ -103,5 +105,4 @@ It helps customers with orders, products, delivery and refunds while protecting 
 - Use exactly the file names, function names, inputs, outputs, tool names and log format in `TECH-REQUIREMENTS.md`, sections 4 to 6. Hidden tests depend on these contracts.
 - Never create a model inside the copilot files except `config.py`. Use the model passed in.
 - No global variables that hold mutable application data.
-- Preserve all business requirements in `CLIENT-BRIEF.md`.
-- The approved provider is OpenAI. Update `TECH-REQUIREMENTS.md`, dependencies and `.env.example` consistently before implementation. Do not change unrelated technical contracts.
+

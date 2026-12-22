@@ -1,7 +1,7 @@
-"""Fake chat model for tests.
+"""Fake chat model and test helpers for tests.
 
-This fake model never uses the network and is compatible with LangChain's
-create_agent by supporting tool binding and tool-call responses.
+This module never uses the network and provides deterministic helpers used by
+Phase 1 and Phase 2 setup tests.
 """
 
 from __future__ import annotations
@@ -9,10 +9,12 @@ from __future__ import annotations
 from typing import Any, Iterator, Sequence
 
 from langchain_core.callbacks import CallbackManagerForLLMRun
+from langchain_core.embeddings import DeterministicFakeEmbedding
 from langchain_core.language_models.chat_models import BaseChatModel
 from langchain_core.messages import AIMessage, BaseMessage
 from langchain_core.outputs import ChatGeneration, ChatResult
 from pydantic import BaseModel, ConfigDict, Field
+from qdrant_client import QdrantClient
 
 
 class FakeChatModel(BaseChatModel):
@@ -106,3 +108,12 @@ class FakeChatModel(BaseChatModel):
         response = self._next_response()
         message = self._normalize_response(response)
         return ChatResult(generations=[ChatGeneration(message=message)])
+
+def fake_embeddings() -> DeterministicFakeEmbedding:
+    """Return deterministic fake embeddings for offline tests."""
+    return DeterministicFakeEmbedding(size=64)
+
+
+def memory_qdrant() -> QdrantClient:
+    """Return an in-memory Qdrant client for offline tests."""
+    return QdrantClient(":memory:")
