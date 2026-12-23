@@ -1,4 +1,4 @@
-"""Terminal commands for the QuickBasket support copilot."""
+﻿"""Terminal commands for the QuickBasket support copilot."""
 
 from __future__ import annotations
 
@@ -11,7 +11,8 @@ from typing import Any
 from langgraph.types import Command
 
 from copilot.agent import build_agent
-from copilot.config import get_model
+from copilot.config import get_embeddings, get_model, get_vector_client
+from copilot.knowledge import build_index
 from copilot.logs import log_event, summarize_logs
 from copilot.store import Store
 
@@ -208,6 +209,18 @@ def _chat() -> int:
     return 0
 
 
+def _rebuild_index() -> int:
+    """Rebuild the Help Center knowledge base index."""
+    embeddings = get_embeddings()
+    client = get_vector_client()
+    result = build_index(client, embeddings, collection="quickbasket_help", folder="data/help")
+    pages = result.get("pages", 0)
+    chunks = result.get("chunks", 0)
+    print(f"pages: {pages}")
+    print(f"chunks: {chunks}")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     """Run a terminal command and return its process exit code."""
     parser = argparse.ArgumentParser(prog="copilot")
@@ -215,6 +228,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("chat", help="start the staff chat")
     logs_command = commands.add_parser("logs", help="show log summary or recent lines")
     logs_command.add_argument("--last", type=int, default=None, metavar="N")
+    commands.add_parser("rebuild-index", help="rebuild the Help Center knowledge base index")
     args = parser.parse_args(argv)
 
     if args.command == "chat":
@@ -229,6 +243,13 @@ def main(argv: list[str] | None = None) -> int:
         else:
             _print_last(DEFAULT_LOG_PATH, args.last)
         return 0
+
+    if args.command == "rebuild-index":
+        try:
+            return _rebuild_index()
+        except Exception as exc:
+            print(f"Error rebuilding index: {exc}")
+            return 1
 
     parser.print_help()
     return 2
