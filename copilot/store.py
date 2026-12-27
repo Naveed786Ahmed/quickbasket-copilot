@@ -4,6 +4,9 @@ from __future__ import annotations
 
 import json
 import re
+import sqlite3
+import threading
+from contextlib import closing
 from datetime import date
 from pathlib import Path
 
@@ -61,12 +64,38 @@ def _refused_refund(message: str) -> dict[str, object]:
     return {"eligible": False, "amount": 0, "message": message}
 
 
-class Store:
-    """An in-memory QuickBasket store with state owned by the instance."""
+def _parse_prefixed_number(value: object, prefix: str) -> int:
+    """Return numeric suffix for IDs like RF-0001 or T-0001, else 0."""
+    if not isinstance(value, str) or not value.startswith(prefix):
+        return 0
+    suffix = value[len(prefix) :]
+    return int(suffix) if suffix.isdigit() else 0
 
-    def __init__(self, data_dir: str | Path = "data", today: str | None = None) -> None:
+
+class Store:
+    """A QuickBasket store with instance-owned state and optional SQLite persistence."""
+
+    def __init__(
+        self,
+        data_dir: str | Path = "data",
+        today: str | None = None,
+        db_path: str | Path | None = None,
+    ) -> None:
         root = Path(data_dir)
         self.today: str = store_today() if today is None else today
+        self._db_target: str | None = None
+        self._mem_conn: sqlite3.Connection | None = None
+        self._db_lock = threading.Lock()
+        if db_path is not None:
+            raw_db = str(db_path)
+            if raw_db == ":memory:":
+                self._db_target = ":memory:"
+                self._mem_conn = sqlite3.connect(":memory:", check_same_thread=False)
+            else:
+                resolved = Path(db_path)
+                resolved.parent.mkdir(parents=True, exist_ok=True)
+                self._db_target = str(resolved)
+
         self._orders: dict[str, dict[str, object]] = {}
         self._products_by_sku: dict[str, dict[str, object]] = {}
         self._products: list[dict[str, object]] = []
@@ -103,6 +132,91 @@ class Store:
             order_id = order.get("order_id")
             if isinstance(order_id, str):
                 self._orders[order_id] = order
+
+        if self._db_target is not None:
+            self._init_db()
+
+    def _run_db(self, fn):
+        """Execute a callable against the instance SQLite connection safely."""
+        if self._mem_conn is not None:
+            with self._db_lock:
+                with self._mem_conn:
+                    return fn(self._mem_conn)
+        assert self._db_target is not None
+        with self._db_lock:
+            with closing(sqlite3.connect(self._db_target)) as conn:
+                with conn:
+                    return fn(conn)
+
+    def _init_db(self) -> None:
+        """Create Phase 1 persistence tables and reload existing records."""
+
+        def _setup(conn: sqlite3.Connection) -> None:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS store_refunds (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    refund_id TEXT UNIQUE NOT NULL,
+                    order_id TEXT NOT NULL,
+                    sku TEXT NOT NULL,
+                    reason TEXT NOT NULL,
+                    amount INTEGER NOT NULL,
+                    UNIQUE(order_id, sku)
+                )
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS store_tickets (
+                    seq INTEGER PRIMARY KEY AUTOINCREMENT,
+                    ticket_id TEXT UNIQUE NOT NULL,
+                    summary TEXT NOT NULL,
+                    category TEXT NOT NULL,
+                    priority TEXT NOT NULL,
+                    order_id TEXT
+                )
+                """
+            )
+            refund_rows = conn.execute(
+                "SELECT seq, refund_id, order_id, sku, reason, amount FROM store_refunds ORDER BY seq ASC"
+            ).fetchall()
+            for seq, refund_id, order_id, sku, reason, amount in refund_rows:
+                self._refunds.append(
+                    {
+                        "refund_id": refund_id,
+                        "order_id": order_id,
+                        "sku": sku,
+                        "reason": reason,
+                        "amount": amount,
+                    }
+                )
+                self._refunded_lines.add((order_id, _normalize_sku(sku)))
+                self._refund_count = max(
+                    self._refund_count,
+                    int(seq),
+                    _parse_prefixed_number(refund_id, "RF-"),
+                )
+
+            ticket_rows = conn.execute(
+                "SELECT seq, ticket_id, summary, category, priority, order_id FROM store_tickets ORDER BY seq ASC"
+            ).fetchall()
+            for seq, ticket_id, summary, category, priority, order_id in ticket_rows:
+                self._tickets.append(
+                    {
+                        "ticket_id": ticket_id,
+                        "summary": summary,
+                        "category": category,
+                        "priority": priority,
+                        "order_id": order_id,
+                    }
+                )
+                self._ticket_count = max(
+                    self._ticket_count,
+                    int(seq),
+                    _parse_prefixed_number(ticket_id, "T-"),
+                )
+
+        self._run_db(_setup)
 
     def get_order(self, order_id: object) -> dict[str, object] | None:
         """Return the section 4 order dictionary, or None for an unknown ID."""
@@ -267,8 +381,42 @@ class Store:
             return {"ok": False, "error": str(result["message"])}
 
         normalized_order_id, canonical_sku, normalized_reason, amount = context
-        self._refund_count += 1
-        refund_id = f"RF-{self._refund_count:04d}"
+        normalized_line = (normalized_order_id, _normalize_sku(canonical_sku))
+
+        if self._db_target is not None:
+            def _persist_refund(conn: sqlite3.Connection) -> tuple[bool, str]:
+                existing = conn.execute(
+                    "SELECT 1 FROM store_refunds WHERE order_id = ? AND UPPER(sku) = ? LIMIT 1",
+                    (normalized_order_id, normalized_line[1]),
+                ).fetchone()
+                if existing is not None:
+                    return False, "this item line was already refunded"
+                max_seq = conn.execute(
+                    "SELECT COALESCE(MAX(seq), 0) FROM store_refunds"
+                ).fetchone()[0]
+                next_num = max(self._refund_count, int(max_seq)) + 1
+                new_refund_id = f"RF-{next_num:04d}"
+                conn.execute(
+                    """
+                    INSERT INTO store_refunds (refund_id, order_id, sku, reason, amount)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (new_refund_id, normalized_order_id, canonical_sku, normalized_reason, amount),
+                )
+                return True, new_refund_id
+
+            try:
+                inserted, payload = self._run_db(_persist_refund)
+            except sqlite3.IntegrityError:
+                return {"ok": False, "error": "this item line was already refunded"}
+            if not inserted:
+                return {"ok": False, "error": payload}
+            refund_id = payload
+            self._refund_count = max(self._refund_count + 1, _parse_prefixed_number(refund_id, "RF-"))
+        else:
+            self._refund_count += 1
+            refund_id = f"RF-{self._refund_count:04d}"
+
         self._refunds.append(
             {
                 "refund_id": refund_id,
@@ -278,7 +426,7 @@ class Store:
                 "amount": amount,
             }
         )
-        self._refunded_lines.add((normalized_order_id, _normalize_sku(canonical_sku)))
+        self._refunded_lines.add(normalized_line)
         return {"ok": True, "refund_id": refund_id, "amount": amount}
 
     def list_refunds(self) -> list[dict[str, object]]:
@@ -307,8 +455,28 @@ class Store:
                 return {"ok": False, "error": "order not found"}
             stored_order_id = normalized_order_id
 
-        self._ticket_count += 1
-        ticket_id = f"T-{self._ticket_count:04d}"
+        if self._db_target is not None:
+            def _persist_ticket(conn: sqlite3.Connection) -> str:
+                max_seq = conn.execute(
+                    "SELECT COALESCE(MAX(seq), 0) FROM store_tickets"
+                ).fetchone()[0]
+                next_num = max(self._ticket_count, int(max_seq)) + 1
+                new_ticket_id = f"T-{next_num:04d}"
+                conn.execute(
+                    """
+                    INSERT INTO store_tickets (ticket_id, summary, category, priority, order_id)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (new_ticket_id, summary, category, priority, stored_order_id),
+                )
+                return new_ticket_id
+
+            ticket_id = self._run_db(_persist_ticket)
+            self._ticket_count = max(self._ticket_count + 1, _parse_prefixed_number(ticket_id, "T-"))
+        else:
+            self._ticket_count += 1
+            ticket_id = f"T-{self._ticket_count:04d}"
+
         self._tickets.append(
             {
                 "ticket_id": ticket_id,

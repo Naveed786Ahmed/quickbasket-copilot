@@ -15,13 +15,23 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 from copilot.config import get_embeddings, get_model, get_vector_client
-from copilot.customer_agent import build_customer_agent, chat_once, check_login, load_customers
+from copilot.customer_agent import (
+    _owned_order_ids,
+    build_customer_agent,
+    chat_once,
+    check_login,
+    load_customers,
+    safe_triage,
+)
 from copilot.knowledge import HelpSearch
 from copilot.logs import log_event
-from copilot.store import Store
+from copilot.store import Store, normalize_order_id
+from copilot.tickets import REASONS, TicketDesk, detect_handover
+from copilot.triage import PRIORITY_RANK
 
 DEFAULT_MAX_MESSAGES_PER_10_MIN = 20
 DEFAULT_FRONTEND_ORIGIN = "http://localhost:3000"
+DEFAULT_DB_PATH = "db/quickbasket.db"
 RATE_WINDOW_SECONDS = 600.0
 LOGIN_MAX_FAILURES = 5
 LOGIN_LOCK_SECONDS = 600.0
@@ -31,6 +41,27 @@ _WRONG_LOGIN_DETAIL = "Wrong customer ID or digits."
 _CHAT_APOLOGY_REPLY = (
     "Sorry, something went wrong on our side. I can help you create a support ticket with our team."
 )
+_T9_FOOTER_TEXT = "Our team replies within 24 hours."
+
+
+def _resolve_db_path() -> str:
+    """Resolve DB_PATH after load_dotenv() with default db/quickbasket.db."""
+    return os.getenv("DB_PATH", DEFAULT_DB_PATH).strip() or DEFAULT_DB_PATH
+
+
+def _append_ticket_footer(reply: str, ticket: dict[str, Any] | None) -> str:
+    """Ensure replies with a created/reused ticket end with T9 confirmation text."""
+    if not isinstance(ticket, dict):
+        return reply
+    ticket_id = str(ticket.get("ticket_id", "")).strip()
+    status = str(ticket.get("status", "open")).strip()
+    if not ticket_id:
+        return reply
+    if _T9_FOOTER_TEXT in reply and ticket_id in reply:
+        return reply
+    footer = f"Ticket {ticket_id} ({status}). {_T9_FOOTER_TEXT}"
+    base = reply.rstrip()
+    return f"{base}\n\n{footer}" if base else footer
 
 
 class LoginRequest(BaseModel):
@@ -92,8 +123,10 @@ def create_app(
     inject fakes cleanly without network calls.
     """
     load_dotenv()
+    resolved_db_path = _resolve_db_path()
     resolved_model = model if model is not None else get_model()
-    resolved_store = store if store is not None else Store()
+    resolved_store = store if store is not None else Store(db_path=resolved_db_path)
+    resolved_desk = desk if desk is not None else TicketDesk(db_path=resolved_db_path)
     resolved_customers = customers if customers is not None else load_customers()
     resolved_search = search
     if resolved_search is None:
@@ -116,7 +149,7 @@ def create_app(
     agent = build_customer_agent(
         model=resolved_model,
         store=resolved_store,
-        desk=desk,
+        desk=resolved_desk,
         search=resolved_search,
         customers=resolved_customers,
         log_path=resolved_log_path,
@@ -255,6 +288,78 @@ def create_app(
             text=payload.message,
             chars=len(payload.message),
         )
+
+        # Pre-agent handover check (T4, T5, T6, T9, T12).
+        handover_ticket: dict[str, str] | None = None
+        handover_reason = detect_handover(payload.message)
+        if handover_reason is not None and resolved_desk is not None:
+            triaged = safe_triage(payload.message, resolved_model)
+            category = triaged.category if triaged is not None else "other"
+            default_priority = REASONS[handover_reason]
+            if triaged is not None and PRIORITY_RANK[triaged.priority] > PRIORITY_RANK[default_priority]:
+                priority = triaged.priority
+            else:
+                priority = default_priority
+            summary = (
+                triaged.summary.strip()
+                if triaged is not None and triaged.summary.strip()
+                else payload.message.strip()
+            )[:200] or f"Customer escalation: {handover_reason}"
+
+            # Ownership guard: never attach another customer's order ID from triage.
+            verified_order_id: str | None = None
+            if triaged is not None and triaged.order_id:
+                normalized_oid = normalize_order_id(triaged.order_id)
+                if normalized_oid is not None and normalized_oid in _owned_order_ids(resolved_customers, customer_id):
+                    verified_order_id = normalized_oid
+
+            try:
+                created = resolved_desk.create(
+                    customer_id=customer_id,
+                    reason=handover_reason,
+                    summary=summary,
+                    category=category,
+                    priority=priority,
+                    order_id=verified_order_id,
+                    chat_summary=payload.message[:500],
+                )
+            except Exception as exc:
+                log_event(
+                    resolved_log_path,
+                    "error",
+                    level="ERROR",
+                    customer_id=customer_id,
+                    thread_id=thread_id,
+                    where="api:handover",
+                    error=exc.__class__.__name__,
+                )
+                created = None
+
+            if isinstance(created, dict) and created.get("ok") is True:
+                ticket_id = str(created.get("ticket_id", ""))
+                ticket_status = str(created.get("status", "open"))
+                handover_ticket = {"ticket_id": ticket_id, "status": ticket_status}
+                log_event(
+                    resolved_log_path,
+                    "escalated",
+                    level="INFO",
+                    customer_id=customer_id,
+                    thread_id=thread_id,
+                    reason=handover_reason,
+                    ticket_id=ticket_id,
+                )
+                if created.get("existing") is not True:
+                    log_event(
+                        resolved_log_path,
+                        "ticket_created",
+                        level="INFO",
+                        customer_id=customer_id,
+                        thread_id=thread_id,
+                        ticket_id=ticket_id,
+                        reason=handover_reason,
+                        priority=priority,
+                    )
+
         try:
             turn = chat_once(agent, customer_id, payload.chat_id, payload.message)
         except Exception as exc:
@@ -269,28 +374,31 @@ def create_app(
             )
             turn = {"reply": _CHAT_APOLOGY_REPLY, "sources": [], "ticket": None}
 
+        effective_ticket = handover_ticket or turn.get("ticket")
+        final_reply = _append_ticket_footer(str(turn.get("reply", "")), effective_ticket)
+
         log_event(
             resolved_log_path,
             "message_out",
             level="INFO",
             customer_id=customer_id,
             thread_id=thread_id,
-            text=str(turn.get("reply", "")),
+            text=final_reply,
         )
         return {
             "chat_id": payload.chat_id,
-            "reply": turn["reply"],
+            "reply": final_reply,
             "sources": turn["sources"],
-            "ticket": turn["ticket"],
+            "ticket": effective_ticket,
         }
 
     @app.get("/api/tickets")
     def my_tickets(auth: tuple[str, str] = Depends(_require_customer)) -> dict[str, list[dict[str, Any]]]:
         _, customer_id = auth
-        if desk is None:
+        if resolved_desk is None:
             return {"tickets": []}
         try:
-            tickets = desk.for_customer(customer_id)
+            tickets = resolved_desk.for_customer(customer_id)
         except Exception as exc:
             log_event(
                 resolved_log_path,
