@@ -41,6 +41,7 @@ from copilot.agent import (
 from copilot.logs import log_event
 from copilot.safety import G3_REPLY, check_input
 from copilot.store import Store, normalize_order_id
+from copilot.triage import PRIORITY_RANK, TicketTriage, triage_message
 
 CUSTOMER_TOOL_NAMES = [
     "search_help",
@@ -170,6 +171,33 @@ def _owned_order_ids(customers: dict[str, dict[str, Any]], customer_id: str) -> 
             if normalized is not None:
                 owned.add(normalized)
     return owned
+
+
+def safe_triage(text: str, model: Any) -> TicketTriage | None:
+    """Run caller-side triage and return None on failure so tickets are never lost (T6)."""
+    if model is None or not isinstance(text, str) or not text.strip():
+        return None
+    try:
+        return triage_message(text, model)
+    except Exception:
+        return None
+
+
+def _latest_human_text(runtime: Any) -> str:
+    """Return the latest HumanMessage text from ToolRuntime state, if available."""
+    state = getattr(runtime, "state", None)
+    messages = state.get("messages", []) if isinstance(state, dict) else []
+    if isinstance(messages, list):
+        for message in reversed(messages):
+            if isinstance(message, HumanMessage):
+                return _message_text(message.content)
+    return ""
+
+
+def _higher_priority(first: str, second: str | None) -> str:
+    if second is None or second not in PRIORITY_RANK:
+        return first
+    return second if PRIORITY_RANK[second] > PRIORITY_RANK[first] else first
 
 
 def _not_found_order_text(raw_order_id: object) -> str:
@@ -472,6 +500,7 @@ def _build_customer_tools(
     search: Any,
     customers: dict[str, dict[str, Any]],
     log_path: Path,
+    model: BaseChatModel | None = None,
 ) -> list[Any]:
     """Create the exact 8 Phase 2 customer tools bound to injected dependencies."""
 
@@ -636,14 +665,26 @@ def _build_customer_tools(
         if desk is None:
             return _to_text({"ok": False, "error": "Support ticket desk is unavailable right now."})
 
+        latest_text = _latest_human_text(runtime) or summary
+        triaged = safe_triage(latest_text, model)
+        category = triaged.category if triaged is not None else "other"
+        priority = _higher_priority(
+            _AI_TICKET_PRIORITIES[normalized_reason],
+            triaged.priority if triaged is not None else None,
+        )
+        final_summary = (summary or "").strip() or (triaged.summary if triaged is not None else "Customer support request")
+
         result = desk.create(
             customer_id=customer_id,
             reason=normalized_reason,
-            summary=summary,
+            summary=final_summary,
+            category=category,
+            priority=priority,
             order_id=verified_order_id,
+            chat_summary=latest_text[:500],
         )
-        if isinstance(result, dict) and result.get("ok") is True:
-            priority = str(result.get("priority") or _AI_TICKET_PRIORITIES[normalized_reason])
+        if isinstance(result, dict) and result.get("ok") is True and result.get("existing") is not True:
+            logged_priority = str(result.get("priority") or priority)
             log_event(
                 log_path,
                 "ticket_created",
@@ -651,7 +692,7 @@ def _build_customer_tools(
                 customer_id=customer_id,
                 ticket_id=str(result.get("ticket_id", "")),
                 reason=normalized_reason,
-                priority=priority,
+                priority=logged_priority,
             )
         return _to_text(result)
 
@@ -688,7 +729,7 @@ def build_customer_agent(
     path = Path(log_path)
     return create_agent(
         model=model,
-        tools=_build_customer_tools(store, desk, search, customers, path),
+        tools=_build_customer_tools(store, desk, search, customers, path, model=model),
         system_prompt=build_customer_system_prompt(),
         context_schema=CustomerContext,
         middleware=[
