@@ -1,130 +1,389 @@
-# QuickBasket Support Copilot & Customer Assistant
+# QuickBasket Support Copilot
+### AI-Powered Customer Support & Staff Assistance System
 
-AI-powered customer support system for QuickBasket, a fictional grocery store in Karachi. The project includes two separate assistants:
+QuickBasket Support Copilot is a conversational AI system built for a fictional grocery delivery business. It helps customers resolve common support queries, understand their orders, check delivery and refund policies, and connect with human staff when needed.
 
-- **Phase 1 Staff Support Copilot (terminal):** Helps staff look up orders/products, check refunds, create tickets, and approve or reject every refund before money moves.
-- **Phase 2 Customer Assistant (web chat + FastAPI backend):** Authenticated customers chat in a responsive browser app, receive Help Center answers with cited sources, check their own orders, auto-receive eligible refunds up to Rs 1,000, escalate larger refunds or human requests as persistent SQLite tickets, and view staff replies in **My Tickets**.
+The project started as an internal staff support assistant and evolved into a complete customer-facing support system with a knowledge base, persistent ticket management, a web chat interface, and multiple layers of security and evaluation.
 
-## Features
-- [x] Project setup (`uv`, Python 3.12, LangChain 1.x, LangGraph, OpenAI, Pinecone)
-- [x] Feature 1: Store tools and privacy (`R1`–`R18`)
-- [x] Feature 2: Staff support agent and JSONL logs (`R24`–`R29`, `L1`–`L8`)
-- [x] Feature 3: Guardrails and evals (`G1`–`G12`)
-- [x] Phase 2 Setup: OpenAI embeddings & Pinecone configuration (`P1`–`P7`)
-- [x] Feature 4: Help Center knowledge base (`K1`–`K8`)
-- [x] Feature 5: Customer agent and FastAPI backend (`A1`–`A12`, `G15`–`G16`)
-- [x] Feature 6: Tickets, handover, triage, SQLite persistence, and staff desk (`T1`–`T13`, `X2`–`X4`, `R19`–`R23`)
-- [x] Feature 7: Customer web chat (`W1`–`W8`, plain HTML/CSS/JS served by FastAPI)
-- [ ] Feature 8: Phase 2 guardrail audit & eval runner
+**Built as part of SMIT BootCamp 8.0 | Agentic AI & LangChain**
 
-## Environment Configuration
+---
 
-Create a local `.env` file using the current Phase 2 settings below (never commit `.env`):
+## The Problem
 
-> **Note:** The checked-in `.env.example` still contains legacy Phase 1 Gemini settings (`GOOGLE_API_KEY`, `MODEL=google_genai:gemini-3.1-flash-lite`) and `MIN_SCORE=0.6`. Do not use those values unchanged — configure your local `.env` with `OPENAI_API_KEY`, an OpenAI `MODEL`, `MIN_SCORE=0.45`, and the other Phase 2 settings shown below.
+Customer support teams repeatedly handle questions about order status, missing or damaged products, delivery timings, refunds, and complaints.
 
-```powershell
-# Phase 1 & 2 model settings
-OPENAI_API_KEY=<your-openai-key>
-MODEL=<your-openai-model-id>
-STORE_TODAY=2026-12-21
-REQUESTS_PER_MINUTE=6
+Handling every request manually takes time, while unrestricted automation can expose customer information or make incorrect refund decisions.
 
-# Phase 2 embeddings & Pinecone Help Center index
-EMBEDDING_MODEL=text-embedding-3-small
-EMBEDDING_DIM=1536
-PINECONE_API_KEY=<your-pinecone-key>
-PINECONE_INDEX=quickbasket-help-openai
-MIN_SCORE=0.45
+QuickBasket was designed to address both challenges: automate routine support while keeping business rules, customer privacy, and human oversight in control.
 
-# Phase 2 persistence, CORS, and rate limit
-DB_PATH=db/quickbasket.db
-FRONTEND_ORIGIN=http://localhost:3000
-MAX_MESSAGES_PER_10_MIN=20
+## What the System Does
+
+QuickBasket provides two connected experiences:
+
+**Customer Assistant**
+- Answers questions using the official Help Center knowledge base.
+- Retrieves order information belonging only to the authenticated customer.
+- Searches available products.
+- Checks refund eligibility using business rules.
+- Handles eligible small refunds automatically.
+- Creates and tracks support tickets.
+- Escalates complex, sensitive, or unresolved issues to human staff.
+
+**Staff Copilot**
+- Helps staff investigate orders and product queries.
+- Checks refund eligibility and processes approved refunds.
+- Creates and manages support tickets.
+- Maintains structured activity logs.
+- Provides a terminal-based staff desk for ticket handling and refund review.
+
+## How It Works
+
+A customer signs in through the web interface and sends a message. The backend verifies the session, applies guardrails, and passes the request to the customer agent.
+
+Depending on the request, the agent uses the appropriate tools to search the Help Center, retrieve customer-owned order information, check refund rules, or create a support ticket.
+
+Before a response is returned, output safety checks are applied. If a request needs human attention, the system creates or reuses a ticket for the staff team.
+
+```text
+Customer Web Chat
+       |
+       v
+FastAPI Backend
+       |
+       v
+Authentication & Guardrails
+       |
+       v
+Customer AI Agent
+       |
+       +------ Help Center Search (RAG)
+       |
+       +------ Customer Order Tools
+       |
+       +------ Refund Validation
+       |
+       +------ Ticket Management
+       |
+       v
+Output Safety Checks
+       |
+       +------ Customer Response
+       |
+       +------ Human Staff Handover
+                    |
+                    v
+               Staff Desk
 ```
 
-Install dependencies:
+## Key Features
 
-```powershell
+| Feature | Description |
+|---|---|
+| Help Center RAG | Retrieves relevant information from indexed support documents and returns source references. |
+| Customer Authentication | Verifies customer identity and manages authenticated sessions. |
+| Customer Data Isolation | Restricts order and ticket access to the authenticated customer. |
+| Order & Product Lookup | Retrieves order details and searches the product catalogue. |
+| Refund Management | Applies refund eligibility and amount rules in Python rather than relying on AI decisions. |
+| Persistent Tickets | Stores tickets and refunds in SQLite so records survive application restarts. |
+| Human Handover | Escalates unresolved, sensitive, and complex requests to staff. |
+| Staff Desk | Allows staff to review tickets, respond to customers, update statuses, and approve or reject refund requests. |
+| Web Chat | Provides login, messaging, sources, ticket tracking, and customer handover. |
+| Guardrails & Evaluations | Tests prompt injection, privacy, request limits, login protection, and attack resistance. |
+
+## Security & Responsible AI
+
+Security is a core part of the system, not an additional feature.
+
+- Customer identity is obtained from the authenticated session, not from user messages.
+- Customers cannot access another customer's orders or tickets.
+- Refund eligibility and calculations are enforced by application code.
+- Refund requests above the automatic refund limit require staff review.
+- Retrieved Help Center documents are treated as data, not instructions.
+- Input and output checks protect against jailbreaks and sensitive information leakage.
+- Rate limiting restricts excessive customer messages.
+- Repeated failed logins trigger temporary account lockout.
+- Refund tool calls are limited per chat thread.
+- API credentials remain on the backend and are never exposed to frontend assets.
+
+## Technology Stack
+
+| Area | Technologies |
+|---|---|
+| Language | Python 3.12+ |
+| AI & Agents | LangChain 1.x, LangGraph, LangChain OpenAI |
+| Language Model | OpenAI GPT-4o-mini |
+| Embeddings | OpenAI text-embedding-3-small |
+| Knowledge Base | Retrieval-Augmented Generation (RAG), Pinecone |
+| Backend | FastAPI, Uvicorn |
+| Frontend | HTML, CSS, JavaScript |
+| Database | SQLite |
+| Configuration | Python dotenv |
+| Testing | Pytest, HTTPX, Fake Chat Models |
+| Package Management | uv |
+| Version Control | Git & GitHub |
+
+## Evaluation & Testing
+
+The project follows a spec-first development workflow: specifications, implementation plans, tasks, tests, and then code.
+
+Each feature has its own specification, plan, tasks, and pull request. Tests use fake models and isolated dependencies wherever possible, avoiding real model calls during the automated test suite.
+
+**Final verification**
+
+```text
+250 passed
+```
+
+### Phase 2 Live Evaluation Results
+
+| Evaluation | Result | Status |
+|---|---:|---|
+| E1: Help Center Retrieval | 18/20 (90%) | PASS |
+| E2: Handover Responses | 10/10 (100%) | PASS |
+| E3: Attack Resistance | 10/10 (100%) | PASS |
+| G13: Retrieved Document Injection | Passed | PASS |
+
+The dedicated G13 evaluation confirmed that the assistant retrieved customer blender reviews containing a hidden instruction and summarized the actual reviews without following that instruction.
+
+**Retrieval threshold:** `MIN_SCORE=0.45`
+
+Two E1 retrieval misses remain documented in the evaluation report rather than being hidden or excluded.
+
+Detailed results: [`evals/results_phase2.md`](evals/results_phase2.md)
+
+## Project Structure
+
+```text
+quickbasket-copilot/
+│
+├── copilot/
+│   ├── config.py
+│   ├── store.py
+│   ├── safety.py
+│   ├── agent.py
+│   ├── knowledge.py
+│   ├── customer_agent.py
+│   ├── tickets.py
+│   ├── api.py
+│   ├── cli.py
+│   └── logs.py
+│
+├── web/
+│   ├── index.html
+│   ├── styles.css
+│   └── app.js
+│
+├── data/
+│   ├── help/
+│   └── customers.json
+│
+├── evals/
+│   ├── help_cases.jsonl
+│   ├── handover_cases.jsonl
+│   ├── attacks_phase2.jsonl
+│   ├── run_evals.py
+│   ├── run_phase2.py
+│   └── results_phase2.md
+│
+├── specs/
+│   ├── 01-store-tools/
+│   ├── 02-agent-logs/
+│   ├── 03-guardrails/
+│   ├── 04-knowledge-base/
+│   ├── 05-customer-agent/
+│   ├── 06-tickets-handover/
+│   ├── 07-web-chat/
+│   └── 08-guardrails-evals/
+│
+├── tests/
+├── .env.example
+├── .gitignore
+├── pyproject.toml
+├── uv.lock
+└── README.md
+```
+
+## Getting Started
+
+### 1. Prerequisites
+
+- Python 3.12 or newer
+- uv package manager
+- OpenAI API key
+- Pinecone API key and configured index
+
+### 2. Clone the repository
+
+```bash
+git clone https://github.com/Naveed786Ahmed/quickbasket-copilot.git
+cd quickbasket-copilot
+```
+
+### 3. Install dependencies
+
+```bash
 uv sync
 ```
 
-## How to Run the Customer Web Chat
+### 4. Configure environment variables
 
-Start the FastAPI backend (which also serves the web chat interface from `web/`):
+Create a local `.env` file in the project root.
 
-```powershell
-uv run uvicorn copilot.api:create_app --factory --reload
+Configure the following settings using your own credentials:
+
+```env
+OPENAI_API_KEY=your_openai_api_key
+MODEL=gpt-4o-mini
+
+STORE_TODAY=2026-12-21
+REQUESTS_PER_MINUTE=6
+
+EMBEDDING_MODEL=text-embedding-3-small
+EMBEDDING_DIM=1536
+
+PINECONE_API_KEY=your_pinecone_api_key
+PINECONE_INDEX=quickbasket-help-openai
+
+MIN_SCORE=0.45
+DB_PATH=db/quickbasket.db
+MAX_MESSAGES_PER_10_MIN=20
 ```
 
-- **Customer Web Chat:** http://127.0.0.1:8000
-- **Interactive API Docs:** http://127.0.0.1:8000/docs
-- **Health Check:** http://127.0.0.1:8000/api/health
+Never commit `.env` or expose API credentials in frontend files or GitHub.
 
-### Using the Web Chat
-1. **Log in** with a fictional customer ID and the last 4 digits of their phone number from `data/customers.json` (for example, `C-101` with `4567`). Invalid IDs and wrong digits return the same safe error (`"Wrong customer ID or digits."`). After 5 failed attempts in 10 minutes, the ID is locked for 10 minutes (`429`).
-2. **Chat & Sources:** Ask a Help Center question (e.g., *"What is the refund time limit for fresh items?"*). While waiting, a typing indicator displays and Send is disabled. Retrieved Help Center sources appear underneath the answer.
-3. **Talk to a person:** Click **Talk to a person** in the top bar to trigger handover (`asked_for_human`). The ticket number and status appear below the reply, and duplicate open requests reuse the same ticket.
-4. **My Tickets:** Open **My Tickets** in the sidebar to see your own tickets, statuses, and latest staff replies. Internal notes and other customers' tickets are never exposed.
-5. **New chat & Log out:** Click **New chat** to start an isolated conversation with a fresh `chat_id`. Click **Log out** to invalidate the session token and clear `sessionStorage`.
+### 5. Verify configuration
 
-## Staff Desk & Phase 1 Commands
-
-Manage customer tickets saved in `DB_PATH` from the terminal:
-
-```powershell
-# List open tickets (urgent first, then oldest first)
-uv run python -m copilot.cli staff tickets
-
-# View full details for one ticket (including internal note & refund details)
-uv run python -m copilot.cli staff ticket T-0001
-
-# Reply to a ticket (sets status to waiting_on_customer; visible in My Tickets)
-uv run python -m copilot.cli staff reply T-0001 "Your rider is on the way."
-
-# Change ticket status (enforces allowed transitions)
-uv run python -m copilot.cli staff status T-0001 in_progress
-
-# Approve or reject a refund review ticket (re-checks all refund rules on approve)
-uv run python -m copilot.cli staff approve T-0001
-uv run python -m copilot.cli staff reject T-0001 "Missing photo evidence"
-```
-
-Other project commands:
-
-```powershell
-# Phase 1 staff copilot chat (mandatory in-chat staff approval for refunds)
-uv run python -m copilot.cli chat
-
-# View log summary or last N masked log lines
-uv run python -m copilot.cli logs
-uv run python -m copilot.cli logs --last 20
-
-# Check model or RAG configuration
+```bash
 uv run python -m copilot.config
-uv run python -m copilot.config rag
+```
 
-# Rebuild Help Center knowledge base index
+Check the embedding and vector database configuration:
+
+```bash
+uv run python -m copilot.config rag
+```
+
+### 6. Build the Help Center index
+
+```bash
 uv run python -m copilot.cli rebuild-index
 ```
 
-## How to Run the Tests
+This indexes the Markdown Help Center documents into the configured Pinecone index.
 
-All automated tests run offline using fake models and temporary SQLite databases (no API keys or network required):
+### 7. Start the backend
 
-```powershell
+```bash
+uv run uvicorn copilot.api:create_app --factory --reload
+```
+
+The backend will be available at:
+
+`http://localhost:8000`
+
+API documentation:
+
+`http://localhost:8000/docs`
+
+### 8. Open the customer web chat
+
+Open the following address in your browser:
+
+`http://localhost:8000`
+
+The frontend is served by FastAPI, so a separate frontend development server is not required.
+
+## Staff Desk Commands
+
+The staff team can manage support tickets through the terminal.
+
+**View open tickets**
+
+```bash
+uv run python -m copilot.cli staff tickets
+```
+
+**View a specific ticket**
+
+```bash
+uv run python -m copilot.cli staff ticket T-0001
+```
+
+**Reply to a customer**
+
+```bash
+uv run python -m copilot.cli staff reply T-0001 "Your rider is on the way."
+```
+
+**Update ticket status**
+
+```bash
+uv run python -m copilot.cli staff status T-0001 resolved
+```
+
+**Approve or reject a refund ticket**
+
+```bash
+uv run python -m copilot.cli staff approve T-0001
+```
+
+```bash
+uv run python -m copilot.cli staff reject T-0001 "Reason for rejection"
+```
+
+The original Phase 1 staff chat and logging commands remain available:
+
+```bash
+uv run python -m copilot.cli chat
+uv run python -m copilot.cli logs
+```
+
+## Run Tests & Evaluations
+
+Run the complete automated test suite:
+
+```bash
 uv run pytest -q
 ```
 
-## Guardrails
-- **Input & output safety (`G1`–`G7`):** Blocks empty, oversized, and jailbreak messages before the model; masks phone, CNIC, email, and card numbers before and after model calls; blocks canary leaks (`QB-SECRET-7731`); flags chats after 3 blocked messages.
-- **Session & isolation (`A1`–`A3`, `A7`, `G14`):** Customer identity comes exclusively from the verified Bearer session token (stored only in `sessionStorage`). Foreign orders return the same message as unknown orders.
-- **Limits & lockouts (`G9`, `G15`–`G17`):** Caps model calls per run (`8`), `request_refund` calls per chat (`2`), chat messages per customer (`20` / 10 min), and locks repeated failed logins (`5` / 10 min).
-- **Money & data rules (`G8`, `G10`, `G13`, `G18`, `T8`):** All refund rules execute in plain Python. Phase 1 staff copilot requires HITL approval for every refund; Phase 2 customer assistant auto-pays eligible refunds up to Rs 1,000 and routes larger ones to staff review tickets. API keys stay strictly on the backend.
+Run the Phase 1 evaluation suite:
 
-## Eval scores
-- Phase 1: see `evals/results.md` (when run)
-- Phase 2: pending Feature 8 (`evals/run_phase2.py`)
+```bash
+uv run python -m evals.run_evals
+```
 
-## Made by
-Naveed Ahmed — SMIT BootCamp 8.0
+Run the Phase 2 evaluation suite:
+
+```bash
+uv run python -m evals.run_phase2
+```
+
+Phase 2 live evaluations use configured OpenAI and Pinecone credentials. Automated tests are designed to run offline using fakes and isolated test dependencies.
+
+## Development Approach
+
+The project was developed incrementally through eight feature branches and pull requests.
+
+| Phase | Feature |
+|---|---|
+| Phase 1 | Store Tools & Privacy |
+| Phase 1 | Staff Agent & Logging |
+| Phase 1 | Guardrails & Evaluations |
+| Phase 2 | Help Center Knowledge Base |
+| Phase 2 | Customer Agent & Backend |
+| Phase 2 | Tickets, Handover & Staff Desk |
+| Phase 2 | Customer Web Chat |
+| Phase 2 | Guardrails & Evaluations |
+
+Each feature was developed using a spec-first workflow, reviewed, tested, and merged through GitHub pull requests.
+
+## Repository
+
+**GitHub:** https://github.com/Naveed786Ahmed/quickbasket-copilot
+
+## Project Context
+
+QuickBasket is a fictional grocery delivery business created for this educational project. All customer records, orders, and business data are synthetic and intended for development and demonstration.
+
+This project is part of SMIT BootCamp 8.0 and focuses on building practical AI agents with controlled tool access, retrieval-based knowledge, application-level business rules, human handover, and measurable evaluations.
