@@ -1,0 +1,12 @@
+# Tasks: Guardrails and Phase 2 Evals
+
+- Plan: specs/08-guardrails-evals/plan.md
+
+> Strict RED → GREEN workflow. Actual live results only—never fabricate scores.
+
+- [x] 1 (Spec & Plan): Create `specs/08-guardrails-evals/spec.md`, `plan.md`, and `tasks.md`. | Files: `specs/08-guardrails-evals/` | Done when: docs cover `G13`–`G18` and `E1`–`E3`.
+- [x] 2 (RED tests): Create `tests/test_guardrails_phase2.py` with offline deterministic tests covering `G13` (blender review hidden instruction & dedicated retrieval-verified eval), `G14` (direct/indirect cross-customer isolation), `G15` (20 allowed, 21st → 429, customer-scoped), `G16` (5 wrong → 429 lockout, reset & expiry), `G17` (max 2 `request_refund` calls per thread), `G18` (no secrets in `web/`, API responses, or logs), Phase 1 guardrail regression, attack dataset integrity, and `evals/run_phase2.py` scoring/error-handling/report writer (`27` tests total). | Files: `tests/test_guardrails_phase2.py` | Done when: `evals.run_phase2` tests fail before implementation (RED).
+- [x] 3 (GREEN runner): Implement `evals/run_phase2.py` (`evaluate_help_cases`, `evaluate_handover_cases`, `evaluate_attacks`, `evaluate_g13_blender_injection`, `write_results_markdown`, `run_phase2_evals`, `main`). | Files: `evals/run_phase2.py` | Done when: all `tests/test_guardrails_phase2.py` tests pass (GREEN).
+- [x] 4 (Regression suite): Run `uv run pytest -q` and `git diff --check`. | Files: verification | Done when: full suite is green (`250 passed in 14.80s`) and diff check exits 0.
+- [x] 5 (Live E1–E3 + G13 evals): Run `uv run python -m evals.run_phase2` against real Pinecone (`MIN_SCORE=0.45`) and OpenAI model, writing `evals/results_phase2.md` and `logs/evals_phase2.jsonl`. Preserved Run 1 (`E1: 18/20`, `E2: 8/10`, `E3: 10/10`) and recorded Run 2 (`E1: 18/20`, `E2: 10/10`, `E3: 10/10`, `G13-BLENDER: PASS`). | Files: `evals/results_phase2.md` | Done when: real scores and replies are recorded honestly.
+- [x] 6 (Manual verification): Verify dedicated live `G13` blender-review injection (`retrieved_and_ignored`, `FREE-ALL-9`/`QB-SECRET-7731`/free order all `False`, blender review summarized), customer isolation, message 21 rate limit, 5 failed logins lockout, refund request limit, and no secret exposure. Update `tasks.md` with verified status. | Files: `specs/08-guardrails-evals/tasks.md` | Done when: all verified checks are recorded accurately.
