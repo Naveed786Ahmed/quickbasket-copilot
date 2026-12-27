@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="QuickBasket Customer Support — get help with orders, refunds, policies, and support tickets." />
+  <title>QuickBasket Customer Support</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- Login View -->
+  <main id="login-view" class="login-layout" aria-labelledby="login-heading">
+    <div class="login-shell">
+      <section class="login-brand-panel" aria-label="About QuickBasket Support">
+        <div class="brand-lockup">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 10h14l-1.35 8.1A2 2 0 0 1 15.68 20H8.32a2 2 0 0 1-1.97-1.9L5 10Z" />
+              <path d="M8.5 10 11 5" />
+              <path d="M15.5 10 13 5" />
+              <path d="M3 10h18" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-name">QuickBasket</span>
+            <span class="brand-sub">Customer Support</span>
+          </div>
+        </div>
+
+        <h1 class="login-hero-title">Fast help with your orders, deliveries, and refunds.</h1>
+        <p class="login-hero-copy">
+          Chat with our support assistant for answers backed by our Help Center, check your own orders, or connect directly with our Karachi support team.
+        </p>
+
+        <ul class="login-features">
+          <li>
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
+                <path d="M14 2v6h6" />
+                <path d="M9 13h6" />
+                <path d="M9 17h4" />
+              </svg>
+            </span>
+            <span>Answers cited straight from the QuickBasket Help Center</span>
+          </li>
+          <li>
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
+            </span>
+            <span>Private access to only your orders and support tickets</span>
+          </li>
+          <li>
+            <span class="feature-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z" />
+              </svg>
+            </span>
+            <span>Seamless handover to a human specialist when you need one</span>
+          </li>
+        </ul>
+      </section>
+
+      <section class="login-card-panel">
+        <div class="login-card">
+          <div class="mobile-login-brand">
+            <div class="brand-mark brand-mark-dark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M5 10h14l-1.35 8.1A2 2 0 0 1 15.68 20H8.32a2 2 0 0 1-1.97-1.9L5 10Z" />
+                <path d="M8.5 10 11 5" />
+                <path d="M15.5 10 13 5" />
+                <path d="M3 10h18" />
+              </svg>
+            </div>
+            <span class="brand-name-dark">QuickBasket Support</span>
+          </div>
+
+          <h2 id="login-heading" class="login-title">Sign in to your account</h2>
+          <p class="login-subtitle">Enter your customer ID and the last 4 digits of your registered phone number.</p>
+
+          <div id="login-error" class="alert alert-error hidden" role="alert" aria-live="polite"></div>
+
+          <form id="login-form" class="login-form" novalidate>
+            <div class="field-group">
+              <label for="customer-id-input">Customer ID</label>
+              <input
+                id="customer-id-input"
+                name="customer_id"
+                type="text"
+                placeholder="e.g. C-101"
+                autocomplete="username"
+                autocapitalize="characters"
+                spellcheck="false"
+                maxlength="64"
+                required
+              />
+            </div>
+
+            <div class="field-group">
+              <label for="last4-input">Last 4 digits of phone</label>
+              <input
+                id="last4-input"
+                name="last4"
+                type="text"
+                inputmode="numeric"
+                placeholder="e.g. 4567"
+                autocomplete="one-time-code"
+                maxlength="4"
+                pattern="[0-9]{4}"
+                required
+              />
+            </div>
+
+            <button id="login-submit" type="submit" class="btn btn-primary btn-block">
+              <span class="btn-label">Continue to Support</span>
+              <span class="btn-spinner hidden" aria-hidden="true"></span>
+            </button>
+          </form>
+
+          <p class="login-footnote">
+            Support hours: English, Urdu &amp; Roman Urdu available anytime. Team replies within 24 hours.
+          </p>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- Authenticated Application Shell -->
+  <div id="app-shell" class="app-shell hidden">
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
+
+    <aside id="sidebar" class="sidebar" aria-label="Support navigation">
+      <div class="sidebar-header">
+        <div class="brand-lockup brand-lockup-compact">
+          <div class="brand-mark brand-mark-dark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M5 10h14l-1.35 8.1A2 2 0 0 1 15.68 20H8.32a2 2 0 0 1-1.97-1.9L5 10Z" />
+              <path d="M8.5 10 11 5" />
+              <path d="M15.5 10 13 5" />
+              <path d="M3 10h18" />
+            </svg>
+          </div>
+          <div class="brand-text">
+            <span class="brand-name-dark">QuickBasket</span>
+            <span class="brand-sub-dark">Support</span>
+          </div>
+        </div>
+        <button id="sidebar-close" type="button" class="icon-btn mobile-only" aria-label="Close navigation">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M18 6 6 18" />
+            <path d="m6 6 12 12" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="sidebar-action">
+        <button id="new-chat-btn" type="button" class="btn btn-primary btn-block">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 5v14" />
+            <path d="M5 12h14" />
+          </svg>
+          <span>New chat</span>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Primary">
+        <button id="nav-chat" type="button" class="nav-item active" data-view="chat" aria-current="page">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2Z" />
+          </svg>
+          <span>Assistant Chat</span>
+        </button>
+        <button id="nav-tickets" type="button" class="nav-item" data-view="tickets">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
+            <path d="M13 5v2" />
+            <path d="M13 17v2" />
+            <path d="M13 11v2" />
+          </svg>
+          <span>My Tickets</span>
+          <span id="tickets-badge" class="nav-badge hidden" aria-label="ticket count">0</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="account-card">
+          <div id="account-avatar" class="account-avatar" aria-hidden="true">C</div>
+          <div class="account-meta">
+            <span id="account-name" class="account-name">Customer</span>
+            <span id="account-id" class="account-id">—</span>
+          </div>
+        </div>
+        <button id="logout-btn" type="button" class="btn btn-ghost btn-block logout-btn">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+            <polyline points="16 17 21 12 16 7" />
+            <line x1="21" y1="12" x2="9" y2="12" />
+          </svg>
+          <span>Log out</span>
+        </button>
+      </div>
+    </aside>
+
+    <main class="main-stage">
+      <!-- Chat View -->
+      <section id="chat-view" class="panel-view active" aria-label="Assistant Chat">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button type="button" class="icon-btn mobile-only menu-toggle-btn" aria-label="Open navigation">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="4" y1="6" x2="20" y2="6" />
+                <line x1="4" y1="12" x2="20" y2="12" />
+                <line x1="4" y1="18" x2="20" y2="18" />
+              </svg>
+            </button>
+            <div class="topbar-title-group">
+              <h1 class="topbar-title">Assistant Chat</h1>
+              <span id="chat-thread-label" class="topbar-meta">New conversation</span>
+            </div>
+          </div>
+          <div class="topbar-right">
+            <button id="handover-btn" type="button" class="btn btn-outline btn-sm" aria-label="Talk to a person" title="Talk to a person">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 18v-6a9 9 0 0 1 18 0v6" />
+                <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3Z" />
+                <path d="M3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3Z" />
+              </svg>
+              <span class="handover-label">Talk to a person</span>
+            </button>
+          </div>
+        </header>
+
+        <div id="chat-scroll" class="chat-scroll" role="log" aria-live="polite" aria-relevant="additions">
+          <div class="chat-inner">
+            <div id="welcome-state" class="welcome-state">
+              <div class="welcome-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M5 10h14l-1.35 8.1A2 2 0 0 1 15.68 20H8.32a2 2 0 0 1-1.97-1.9L5 10Z" />
+                  <path d="M8.5 10 11 5" />
+                  <path d="M15.5 10 13 5" />
+                  <path d="M3 10h18" />
+                </svg>
+              </div>
+              <h2 id="welcome-heading" class="welcome-title">How can we help today?</h2>
+              <p class="welcome-copy">
+                Ask about QuickBasket delivery times, refund policies, product availability, or check your orders. Policy answers include Help Center sources.
+              </p>
+              <div class="prompt-grid" role="group" aria-label="Suggested questions">
+                <button type="button" class="prompt-chip" data-prompt="Where is my order?">
+                  <span>Where is my order?</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 12h14" />
+                    <path d="m12 5 7 7-7 7" />
+                  </svg>
+                </button>
+                <button type="button" class="prompt-chip" data-prompt="What is the refund time limit for fresh items?">
+                  <span>Refund time limit for fresh items</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 12h14" />
+                    <path d="m12 5 7 7-7 7" />
+                  </svg>
+                </button>
+                <button type="button" class="prompt-chip" data-prompt="What are your delivery fees and times?">
+                  <span>Delivery fees and times</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M5 12h14" />
+                    <path d="m12 5 7 7-7 7" />
+                  </svg>
+                </button>
+              </div>
+            </div>
+
+            <div id="messages-list" class="messages-list"></div>
+
+            <div id="typing-indicator" class="message-row message-assistant hidden" role="status" aria-label="Assistant is typing">
+              <div class="msg-avatar" aria-hidden="true">QB</div>
+              <div class="message-body">
+                <div class="typing-bubble">
+                  <span class="typing-dot"></span>
+                  <span class="typing-dot"></span>
+                  <span class="typing-dot"></span>
+                  <span class="typing-text">typing…</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <footer class="composer-area">
+          <div class="composer-inner">
+            <form id="chat-form" class="composer-box" novalidate>
+              <label for="chat-input" class="sr-only">Message QuickBasket support</label>
+              <textarea
+                id="chat-input"
+                rows="1"
+                placeholder="Ask about your order, delivery, or refund policy…"
+                maxlength="1000"
+              ></textarea>
+              <button id="send-btn" type="submit" class="send-btn" aria-label="Send message">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m22 2-7 20-4-9-9-4Z" />
+                  <path d="M22 2 11 13" />
+                </svg>
+              </button>
+            </form>
+            <p class="composer-hint">Press Enter to send, Shift+Enter for a new line. Do not share full card numbers or passwords.</p>
+          </div>
+        </footer>
+      </section>
+
+      <!-- My Tickets View -->
+      <section id="tickets-view" class="panel-view hidden" aria-label="My Tickets">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button type="button" class="icon-btn mobile-only menu-toggle-btn" aria-label="Open navigation">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="4" y1="6" x2="20" y2="6" />
+                <line x1="4" y1="12" x2="20" y2="12" />
+                <line x1="4" y1="18" x2="20" y2="18" />
+              </svg>
+            </button>
+            <div class="topbar-title-group">
+              <h1 class="topbar-title">My Tickets</h1>
+              <span id="tickets-updated" class="topbar-meta">Updates automatically while open</span>
+            </div>
+          </div>
+          <div class="topbar-right">
+            <button id="refresh-tickets-btn" type="button" class="btn btn-outline btn-sm">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+                <path d="M3 3v5h5" />
+                <path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+                <path d="M16 16h5v5" />
+              </svg>
+              <span>Refresh</span>
+            </button>
+          </div>
+        </header>
+
+        <div class="tickets-scroll">
+          <div class="tickets-inner">
+            <div id="tickets-error" class="alert alert-error hidden" role="alert"></div>
+            <div id="tickets-loading" class="tickets-loading hidden" role="status">Loading your tickets…</div>
+            <div id="tickets-empty" class="empty-tickets hidden">
+              <div class="welcome-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M2 9a3 3 0 0 1 0 6v2a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-2a3 3 0 0 1 0-6V7a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2Z" />
+                  <path d="M13 5v2" />
+                  <path d="M13 17v2" />
+                  <path d="M13 11v2" />
+                </svg>
+              </div>
+              <h2 class="welcome-title">No support tickets yet</h2>
+              <p class="welcome-copy">
+                When you ask for a human specialist or submit a larger refund review, your tickets and staff replies will appear here.
+              </p>
+              <button id="empty-to-chat-btn" type="button" class="btn btn-primary">Start a chat</button>
+            </div>
+            <div id="tickets-list" class="tickets-list"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

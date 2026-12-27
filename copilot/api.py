@@ -12,6 +12,7 @@ from typing import Any
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from copilot.config import get_embeddings, get_model, get_vector_client
@@ -32,6 +33,8 @@ from copilot.triage import PRIORITY_RANK
 DEFAULT_MAX_MESSAGES_PER_10_MIN = 20
 DEFAULT_FRONTEND_ORIGIN = "http://localhost:3000"
 DEFAULT_DB_PATH = "db/quickbasket.db"
+DEFAULT_MIN_SCORE = 0.45
+WEB_DIR = Path(__file__).resolve().parents[1] / "web"
 RATE_WINDOW_SECONDS = 600.0
 LOGIN_MAX_FAILURES = 5
 LOGIN_LOCK_SECONDS = 600.0
@@ -130,7 +133,7 @@ def create_app(
     resolved_customers = customers if customers is not None else load_customers()
     resolved_search = search
     if resolved_search is None:
-        min_score_raw = os.getenv("MIN_SCORE", "0.6").strip() or "0.6"
+        min_score_raw = os.getenv("MIN_SCORE", str(DEFAULT_MIN_SCORE)).strip() or str(DEFAULT_MIN_SCORE)
         resolved_search = HelpSearch(
             get_vector_client(),
             get_embeddings(),
@@ -410,5 +413,27 @@ def create_app(
             )
             return {"tickets": []}
         return {"tickets": list(tickets)}
+
+    def _web_file(filename: str, media_type: str) -> FileResponse:
+        target = WEB_DIR / filename
+        if not target.is_file():
+            raise HTTPException(status_code=404, detail="Web asset not found.")
+        return FileResponse(
+            target,
+            media_type=media_type,
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    @app.get("/", include_in_schema=False)
+    def web_index() -> FileResponse:
+        return _web_file("index.html", "text/html; charset=utf-8")
+
+    @app.get("/styles.css", include_in_schema=False)
+    def web_styles() -> FileResponse:
+        return _web_file("styles.css", "text/css; charset=utf-8")
+
+    @app.get("/app.js", include_in_schema=False)
+    def web_script() -> FileResponse:
+        return _web_file("app.js", "application/javascript; charset=utf-8")
 
     return app
